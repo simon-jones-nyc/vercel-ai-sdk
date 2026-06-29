@@ -15,6 +15,13 @@ import {
   searchProducts,
   getAllCategories,
 } from "@/lib/tools";
+import { createOrGetSandbox, SANDBOX_NAME } from "@/lib/sandbox"; 
+
+export async function readMemories() { 
+  const sandbox = await createOrGetSandbox(SANDBOX_NAME); 
+  const buffer = await sandbox.readFileToBuffer({ path: "memories.md" }); 
+  return buffer ? new TextDecoder().decode(buffer) : null; 
+} 
 
 export const backOfficeInstructions = `You are the back-office assistant for the Vercel swag store. You have read-only access to returns, inventory, sales, and support tickets through tools, and a persistent bash sandbox for computation.
 ## Tools
@@ -34,11 +41,41 @@ export const backOfficeInstructions = `You are the back-office assistant for the
 export async function adminChatFlow(messages: UIMessage[]) {
   "use workflow";
 
+  const memories = await readMemories(); 
+
   const modelMessages = await convertToModelMessages(messages);
 
   const agent = new DurableAgent({
     model: "anthropic/claude-sonnet-4.6",
-    instructions: backOfficeInstructions,
+    instructions: [ 
+      backOfficeInstructions, 
+      "", 
+      "## Memory protocol", 
+      "You have a memories.md file at /vercel/sandbox/memories.md. Append to it with the bash tool.", 
+      "", 
+      memories 
+        ? `## Current memories\n\n${memories}`
+        : "No memories yet.", 
+        "", 
+    "## Priority order for any request", 
+    "1. Check your memories above and any scripts logged under '## Scripts for common tasks'. If a saved script handles this request, run it with bash and return the output.", 
+    "2. Otherwise, do the task using the data tools and bash.", 
+    "3. After answering, decide whether the task could be a reusable script for next time.", 
+        "", 
+    "## When to save", 
+    "Append a line to memories.md when the user shares something that should color future answers:", 
+    "- Presentation preferences (percentages vs raw counts, terse vs detailed breakdowns, currency formatting)", 
+    "- Business context that's not derivable from the data (which products are seasonal, what 'normal' looks like for a metric, which stakeholder cares about what)", 
+    "- Explanations the user has given for past anomalies so you don't re-flag them next time", 
+    "- Corrections or feedback the user gave you on a prior answer", 
+    "", 
+    "Do NOT save routine questions, one-off lookups, or anything you can re-derive from the data tools.", 
+    "", 
+    "## How to use memory", 
+    "Read the current memories above so prior context shapes your reply.", 
+    "When you notice the user repeating a question, giving feedback like 'show this as %', or correcting a past answer, append a one-liner to memories.md.", 
+    "Don't interview the user. Capture signal opportunistically as it comes up.", 
+    ].join("\n"), 
     tools: {
          bash, 
       getReturnsHistory,
