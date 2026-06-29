@@ -74,6 +74,7 @@ export function AdminAgentChat() {
                       </MessageContent>
                     </Message>
                   ); 
+                  
                   case "tool-bash": {
           const input = p.input as { command?: string } | undefined;
           const output = p.output as
